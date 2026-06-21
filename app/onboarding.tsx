@@ -9,8 +9,7 @@ export default function OnboardingScreen() {
   const router = useRouter();
 
   const handleGetStarted = () => {
-    // Navigate to sign-up/in or dashboard. For now, navigate home or auth.
-    router.replace("/");
+    router.push("/(auth)/sign-up");
   };
 
   return (
