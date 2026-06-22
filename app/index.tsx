@@ -1,38 +1,32 @@
-import { Text, View, StyleSheet } from "react-native";
-import { Link } from "expo-router";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { Redirect } from "expo-router";
+import { useAuth } from "@clerk/expo";
 
 export default function Index() {
-  return (
-    <View style={styles.container}>
-      <Text style={styles.text}>
-        Lingua
-      </Text>
-      <Link href="/onboarding" style={styles.link}>
-        <Text style={styles.linkText}>Go to Onboarding</Text>
-      </Link>
-    </View>
-  );
+  const { isSignedIn, isLoaded } = useAuth();
+
+  // Wait for Clerk to finish loading auth state
+  if (!isLoaded) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#6C4EF5" />
+      </View>
+    );
+  }
+
+  // Authenticated → go to home, otherwise → onboarding
+  if (isSignedIn) {
+    return <Redirect href="/home" />;
+  }
+
+  return <Redirect href="/onboarding" />;
 }
 
 const styles = StyleSheet.create({
-  container: {
+  loadingContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#F6F7FB",
-  },
-  text: {
-    fontFamily: "Poppins-Bold",
-    fontSize: 32,
-    color: "#6C4EF5",
-    textAlign: "center",
-  },
-  link: {
-    marginTop: 32,
-  },
-  linkText: {
-    fontFamily: "Poppins-Bold",
-    fontSize: 18,
-    color: "#21C16B",
+    backgroundColor: "#FFFFFF",
   },
 });

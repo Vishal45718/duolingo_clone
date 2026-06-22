@@ -6,20 +6,40 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { View, Text } from "@/components/tw";
 import { Image } from "@/components/tw/image";
 import { images } from "@/constants/images";
 import { useRouter } from "expo-router";
+import { useSignIn } from "@clerk/expo/legacy";
+import { useSSO } from "@clerk/expo";
+import * as WebBrowser from "expo-web-browser";
 import VerificationModal from "@/components/VerificationModal";
+
+export const useWarmUpBrowser = () => {
+  React.useEffect(() => {
+    void WebBrowser.warmUpAsync();
+    return () => {
+      void WebBrowser.coolDownAsync();
+    };
+  }, []);
+};
 
 export default function SignInScreen() {
   const router = useRouter();
+  const { signIn, setActive, isLoaded } = useSignIn();
+  useWarmUpBrowser();
+  const { startSSOFlow } = useSSO();
+
   const [email, setEmail] = useState("");
   const [emailFocused, setEmailFocused] = useState(false);
   const [emailError, setEmailError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [verificationVisible, setVerificationVisible] = useState(false);
+  const [verificationError, setVerificationError] = useState("");
+  const [isVerifying, setIsVerifying] = useState(false);
 
   const validateEmail = (emailStr: string) => {
     if (!emailStr.trim()) {
@@ -37,14 +57,126 @@ export default function SignInScreen() {
 
   const handleEmailChange = (text: string) => {
     setEmail(text);
-    if (emailError) {
-      setEmailError("");
+    if (emailError) setEmailError("");
+  };
+
+  const handleSignIn = async () => {
+    if (!isLoaded) return;
+    if (!validateEmail(email)) return;
+
+    setIsSubmitting(true);
+    try {
+      // Create a sign-in attempt using email_code strategy (passwordless)
+      const result = await signIn.create({
+        strategy: "email_code",
+        identifier: email,
+      });
+
+      if (result.status === "needs_first_factor") {
+        // Send the email code
+        await signIn.prepareFirstFactor({
+          strategy: "email_code",
+          emailAddressId: result.supportedFirstFactors?.find(
+            (f) => f.strategy === "email_code",
+          )?.emailAddressId as string,
+        });
+        setVerificationError("");
+        setVerificationVisible(true);
+      } else if (result.status === "complete") {
+        // Signed in immediately (unlikely for email_code but handle it)
+        await setActive({ session: result.createdSessionId });
+        router.replace("/home");
+      }
+    } catch (err: unknown) {
+      const clerkError = err as {
+        errors?: { message: string; longMessage?: string; code?: string }[];
+      };
+      const code = clerkError?.errors?.[0]?.code || "";
+      const message =
+        clerkError?.errors?.[0]?.longMessage ||
+        clerkError?.errors?.[0]?.message ||
+        "Sign in failed. Please try again.";
+
+      if (code.includes("identifier") || code.includes("email")) {
+        setEmailError(message);
+      } else if (code === "form_identifier_not_found") {
+        setEmailError(
+          "No account found with this email. Please sign up first.",
+        );
+      } else {
+        Alert.alert("Sign In Failed", message);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleSignIn = () => {
-    if (validateEmail(email)) {
-      setVerificationVisible(true);
+  const handleVerify = async (code: string) => {
+    if (!isLoaded) return;
+    setIsVerifying(true);
+    setVerificationError("");
+
+    try {
+      // Attempt the first factor with the email code
+      const result = await signIn.attemptFirstFactor({
+        strategy: "email_code",
+        code,
+      });
+
+      if (result.status === "complete") {
+        await setActive({ session: result.createdSessionId });
+        setVerificationVisible(false);
+        router.replace("/home");
+      } else {
+        setVerificationError("Verification incomplete. Please try again.");
+      }
+    } catch (err: unknown) {
+      const clerkError = err as {
+        errors?: { message: string; longMessage?: string }[];
+      };
+      const message =
+        clerkError?.errors?.[0]?.longMessage ||
+        clerkError?.errors?.[0]?.message ||
+        "Invalid code. Please try again.";
+      setVerificationError(message);
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!isLoaded) return;
+    try {
+      await signIn.prepareFirstFactor({
+        strategy: "email_code",
+        emailAddressId: signIn.supportedFirstFactors?.find(
+          (f) => f.strategy === "email_code",
+        )?.emailAddressId as string,
+      });
+      setVerificationError("");
+    } catch (err: unknown) {
+      const clerkError = err as {
+        errors?: { message: string }[];
+      };
+      const message =
+        clerkError?.errors?.[0]?.message || "Failed to resend code.";
+      setVerificationError(message);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    try {
+      const { createdSessionId, setActive: setSSOActive } = await startSSOFlow({
+        strategy: "oauth_google",
+      });
+
+      if (createdSessionId && setSSOActive) {
+        await setSSOActive({ session: createdSessionId });
+        router.replace("/home");
+      }
+    } catch (err) {
+      // User cancellation is treated as non-fatal, log the error quietly
+      console.log("OAuth error or cancellation:", err);
     }
   };
 
@@ -118,11 +250,17 @@ export default function SignInScreen() {
 
           {/* Sign In Button */}
           <TouchableOpacity
-            style={styles.primaryButton}
+            style={[
+              styles.primaryButton,
+              isSubmitting && styles.primaryButtonDisabled,
+            ]}
             activeOpacity={0.85}
             onPress={handleSignIn}
+            disabled={isSubmitting}
           >
-            <Text style={styles.primaryButtonText}>Log In</Text>
+            <Text style={styles.primaryButtonText}>
+              {isSubmitting ? "Sending code…" : "Log In"}
+            </Text>
           </TouchableOpacity>
 
           {/* Divider */}
@@ -134,21 +272,15 @@ export default function SignInScreen() {
             <View style={styles.dividerLine} />
           </View>
 
-          {/* Social Buttons */}
+          {/* Social Buttons — Google only (enabled in Clerk dashboard) */}
           <View className="gap-3">
-            <TouchableOpacity style={styles.socialButton} activeOpacity={0.8}>
+            <TouchableOpacity
+              style={styles.socialButton}
+              activeOpacity={0.8}
+              onPress={handleGoogleSignIn}
+            >
               <Text style={styles.socialIcon}>G</Text>
               <Text style={styles.socialButtonText}>Continue with Google</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.socialButton} activeOpacity={0.8}>
-              <Text style={[styles.socialIcon, { color: "#1877F2" }]}>f</Text>
-              <Text style={styles.socialButtonText}>Continue with Facebook</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.socialButton} activeOpacity={0.8}>
-              <Text style={[styles.socialIcon, { fontSize: 20 }]}>🍎</Text>
-              <Text style={styles.socialButtonText}>Continue with Apple</Text>
             </TouchableOpacity>
           </View>
 
@@ -174,6 +306,10 @@ export default function SignInScreen() {
         visible={verificationVisible}
         email={email}
         onClose={() => setVerificationVisible(false)}
+        onVerify={handleVerify}
+        onResend={handleResend}
+        error={verificationError}
+        isLoading={isVerifying}
       />
     </SafeAreaView>
   );
@@ -241,12 +377,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginTop: 20,
-    // Shadow
     shadowColor: "#6C4EF5",
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.3,
     shadowRadius: 12,
     elevation: 6,
+  },
+  primaryButtonDisabled: {
+    opacity: 0.6,
   },
   primaryButtonText: {
     fontFamily: "Poppins-SemiBold",

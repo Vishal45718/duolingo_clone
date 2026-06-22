@@ -9,40 +9,66 @@ import {
   Platform,
   StyleSheet,
   Keyboard,
-  Alert,
+  ActivityIndicator,
 } from "react-native";
-import { useRouter } from "expo-router";
 
 interface VerificationModalProps {
   visible: boolean;
   email: string;
   onClose: () => void;
+  /** Called with the 6-digit code when the user fills it in */
+  onVerify: (code: string) => Promise<void>;
+  /** Called when the user taps "Resend code" */
+  onResend: () => Promise<void>;
+  /** Error message from Clerk to display */
+  error?: string;
+  /** Whether a verification request is in-flight */
+  isLoading?: boolean;
 }
 
 export default function VerificationModal({
   visible,
   email,
   onClose,
+  onVerify,
+  onResend,
+  error,
+  isLoading = false,
 }: VerificationModalProps) {
-  const router = useRouter();
   const [code, setCode] = useState<string[]>(["", "", "", "", "", ""]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const inputRefs = useRef<(TextInput | null)[]>([]);
 
-  // Focus first input when modal opens
+  // Reset and focus first input when modal opens
   useEffect(() => {
     if (visible) {
       setCode(["", "", "", "", "", ""]);
+      setIsSubmitting(false);
       setTimeout(() => {
         inputRefs.current[0]?.focus();
       }, 300);
     }
   }, [visible]);
 
-  const handleResend = () => {
-    Alert.alert(
-      "Code Resent",
-      "A new 6-digit verification code has been sent to your email."
-    );
+  const handleResend = async () => {
+    try {
+      await onResend();
+    } catch {
+      // errors shown via the error prop
+    }
+  };
+
+  const submitCode = async (fullCode: string) => {
+    if (isSubmitting || isLoading) return;
+    setIsSubmitting(true);
+    Keyboard.dismiss();
+    try {
+      await onVerify(fullCode);
+    } catch {
+      // errors shown via the error prop
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleChange = (text: string, index: number) => {
@@ -57,16 +83,11 @@ export default function VerificationModal({
       inputRefs.current[index + 1]?.focus();
     }
 
-    // Auto-navigate when all 6 digits are filled
+    // Auto-submit when all 6 digits are filled
     if (digit && index === 5) {
-      const fullCode = [...newCode].join("");
+      const fullCode = newCode.join("");
       if (fullCode.length === 6) {
-        Keyboard.dismiss();
-        // Small delay for visual feedback
-        setTimeout(() => {
-          onClose();
-          router.replace("/");
-        }, 300);
+        submitCode(fullCode);
       }
     }
   };
@@ -84,6 +105,8 @@ export default function VerificationModal({
   const maskedEmail = email
     ? email.replace(/(.{2})(.*)(@.*)/, "$1***$3")
     : "your email";
+
+  const busy = isSubmitting || isLoading;
 
   return (
     <Modal
@@ -129,6 +152,7 @@ export default function VerificationModal({
                 style={[
                   styles.otpInput,
                   digit ? styles.otpInputFilled : null,
+                  error ? styles.otpInputError : null,
                 ]}
                 value={digit}
                 onChangeText={(text) => handleChange(text, index)}
@@ -140,9 +164,22 @@ export default function VerificationModal({
                 textAlign="center"
                 selectTextOnFocus
                 caretHidden
+                editable={!busy}
               />
             ))}
           </View>
+
+          {/* Error message */}
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+          {/* Loading indicator */}
+          {busy ? (
+            <ActivityIndicator
+              size="small"
+              color="#6C4EF5"
+              style={styles.loader}
+            />
+          ) : null}
 
           {/* Resend */}
           <Text style={styles.resendText}>
@@ -218,7 +255,7 @@ const styles = StyleSheet.create({
   otpRow: {
     flexDirection: "row",
     gap: 10,
-    marginBottom: 28,
+    marginBottom: 12,
   },
   otpInput: {
     width: 48,
@@ -236,10 +273,25 @@ const styles = StyleSheet.create({
     borderColor: "#6C4EF5",
     backgroundColor: "#F0ECFF",
   },
+  otpInputError: {
+    borderColor: "#FF4D4F",
+    backgroundColor: "#FFF5F5",
+  },
+  errorText: {
+    fontFamily: "Poppins-Regular",
+    fontSize: 13,
+    color: "#FF4D4F",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  loader: {
+    marginBottom: 12,
+  },
   resendText: {
     fontFamily: "Poppins-Regular",
     fontSize: 14,
     color: "#6B7280",
+    marginTop: 4,
   },
   resendLink: {
     fontFamily: "Poppins-SemiBold",
