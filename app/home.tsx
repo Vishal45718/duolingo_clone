@@ -70,8 +70,19 @@ export default function HomeScreen() {
         </Text>
 
         <Text className="font-poppins-regular text-base text-[#6B7280] text-center mt-3 leading-6">
-          You&apos;re all set. Lessons are coming soon!
+          Ready to learn something new today?
         </Text>
+
+        {/* Navigate to language selection */}
+        <TouchableOpacity
+          style={styles.languageBtn}
+          activeOpacity={0.8}
+          onPress={() => router.push("/language-selection")}
+        >
+          <Text className="font-poppins-semibold text-[15px] text-[#FFFFFF]">
+            🌍  Choose a language
+          </Text>
+        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
@@ -88,5 +99,18 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: "#E5E7EB",
+  },
+  languageBtn: {
+    marginTop: 28,
+    backgroundColor: "#6C4EF5",
+    borderRadius: 50,
+    paddingVertical: 15,
+    paddingHorizontal: 32,
+    alignItems: "center",
+    shadowColor: "#6C4EF5",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
   },
 });
