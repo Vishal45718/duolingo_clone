@@ -11,13 +11,15 @@ import { View, Text, ScrollView } from "@/components/tw";
 import { Image } from "@/components/tw/image";
 import { images } from "@/constants/images";
 import { languages } from "@/data/languages";
+import { useUserStore } from "@/store/useUserStore";
 
 // ─── Popular language IDs (first 6 in the list) ────────────────────────────
 const POPULAR_IDS = ["es", "fr", "ja", "hi", "de", "pt"];
 
 export default function LanguageSelectionScreen() {
   const router = useRouter();
-  const [selectedId, setSelectedId] = useState<string>("es");
+  const { selectedLanguageId: storeSelectedId, setSelectedLanguageId } = useUserStore();
+  const [selectedId, setSelectedId] = useState<string>(storeSelectedId || "es");
   const [query, setQuery] = useState("");
 
   const popularLanguages = useMemo(
@@ -38,7 +40,7 @@ export default function LanguageSelectionScreen() {
   const selectedLanguage = languages.find((l) => l.id === selectedId);
 
   const handleConfirm = () => {
-    // TODO: persist selection to Zustand store
+    setSelectedLanguageId(selectedId);
     router.replace("/home");
   };
 
@@ -51,7 +53,13 @@ export default function LanguageSelectionScreen() {
         <TouchableOpacity
           style={styles.backBtn}
           activeOpacity={0.7}
-          onPress={() => router.back()}
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace("/");
+            }
+          }}
         >
           <Text className="text-[22px] text-[#0D132B]">‹</Text>
         </TouchableOpacity>

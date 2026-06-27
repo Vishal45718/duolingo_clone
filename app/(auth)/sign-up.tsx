@@ -204,7 +204,13 @@ export default function SignUpScreen() {
           <TouchableOpacity
             style={styles.backButton}
             activeOpacity={0.7}
-            onPress={() => router.back()}
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace("/");
+              }
+            }}
           >
             <Text className="text-[#0D132B] font-poppins-semibold text-2xl">
               ‹

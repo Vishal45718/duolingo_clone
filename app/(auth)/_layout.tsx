@@ -11,7 +11,7 @@ export default function AuthLayout() {
 
   // Redirect already signed-in users to home
   if (isSignedIn) {
-    return <Redirect href="/home" />;
+    return <Redirect href="/(tabs)" />;
   }
 
   return (
